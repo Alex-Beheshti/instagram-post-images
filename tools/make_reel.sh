@@ -18,14 +18,22 @@ mkdir -p "$REPO/videos"
 OUT="$REPO/videos/$NAME.mp4"
 ffmpeg -v error -y -i "$WORK/silent.mp4" -i "$WORK/music.wav" -map 0:v -map 1:a -c:v copy \
   -af "loudnorm=I=-14:TP=-1.5:LRA=7" -c:a aac -b:a 192k -ar 44100 -shortest -movflags +faststart "$OUT"
+# Commit the video onto the latest main in a separate worktree, so this works
+# whichever branch the repo is checked out on and even with local changes.
 cd "$REPO"
-git pull -q --rebase --depth 1 origin main || true
-git add "videos/$NAME.mp4"
-git -c user.name="Al" -c user.email="127322714+Alex-Beheshti@users.noreply.github.com" commit -qm "Add Reel $NAME"
-git -c push.negotiate=true push -q origin main
+git fetch -q --depth 1 origin main
+PUBWT="$WORK/pub"
+git worktree add -q --detach "$PUBWT" FETCH_HEAD
+mkdir -p "$PUBWT/videos"; cp "$OUT" "$PUBWT/videos/$NAME.mp4"
+git -C "$PUBWT" add "videos/$NAME.mp4"
+git -C "$PUBWT" -c user.name="Al" -c user.email="127322714+Alex-Beheshti@users.noreply.github.com" commit -qm "Add Reel $NAME"
+git -C "$PUBWT" -c push.negotiate=true push -q origin HEAD:main
+git worktree remove --force "$PUBWT"
 URL="https://raw.githubusercontent.com/Alex-Beheshti/instagram-post-images/main/videos/$NAME.mp4"
+OK=""
 for i in $(seq 1 12); do
-  [ "$(curl -s -o /dev/null -w '%{http_code}' "$URL")" = "200" ] && break; sleep 5; done
+  [ "$(curl -s -o /dev/null -w '%{http_code}' "$URL")" = "200" ] && { OK=1; break; }; sleep 5; done
+[ -n "$OK" ] || { echo "Video not reachable at $URL"; exit 1; }
 G=https://graph.facebook.com/v23.0
 CID=$(curl -sS -m 60 -X POST "$G/$IG/media" --data-urlencode "media_type=REELS" --data-urlencode "video_url=$URL" \
   --data-urlencode "caption@$CAP" --data-urlencode "share_to_feed=true" --data-urlencode "access_token=$INSTAGRAM_ACCESS_TOKEN" \
