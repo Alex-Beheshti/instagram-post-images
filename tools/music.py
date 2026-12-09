@@ -3,10 +3,19 @@ import sys, wave
 import numpy as np
 
 SR = 44100
-BPM = 112
+SEED = int(sys.argv[3]) if len(sys.argv) > 3 else 7
+rng = np.random.default_rng(SEED)
+BPM = [104, 108, 112, 116, 120, 124][SEED % 6]
 BEAT = 60 / BPM
 BAR = BEAT * 4
-rng = np.random.default_rng(7)
+PROGS = [
+    [(57, [57, 60, 64, 69]), (53, [53, 57, 60, 65]), (48, [52, 55, 60, 64]), (55, [55, 59, 62, 67])],  # Am F C G
+    [(48, [48, 52, 55, 60]), (55, [55, 59, 62, 67]), (57, [57, 60, 64, 69]), (53, [53, 57, 60, 65])],  # C G Am F
+    [(50, [50, 53, 57, 62]), (46, [46, 50, 53, 58]), (53, [53, 57, 60, 65]), (48, [48, 52, 55, 60])],  # Dm Bb F C
+    [(52, [52, 55, 59, 64]), (48, [48, 52, 55, 60]), (55, [55, 59, 62, 67]), (50, [50, 54, 57, 62])],  # Em C G D
+    [(53, [53, 57, 60, 64]), (55, [55, 59, 62, 65]), (52, [52, 55, 59, 62]), (57, [57, 60, 64, 67])],  # Fmaj7 G7 Em7 Am7
+]
+TRANSPOSE = [0, 2, -2, 3, -3][(SEED // 6) % 5]
 
 
 def note(n):  # midi -> Hz
@@ -36,7 +45,7 @@ def build(dur):
     t = np.arange(n) / SR
     L = np.zeros(n); R = np.zeros(n)
     # Am - F - C - G (midi roots) with voicings
-    prog = [(57, [57, 60, 64, 69]), (53, [53, 57, 60, 65]), (48, [52, 55, 60, 64]), (55, [55, 59, 62, 67])]
+    prog = [(r + TRANSPOSE, [x + TRANSPOSE for x in c]) for r, c in PROGS[SEED % len(PROGS)]]
     nbars = int(np.ceil(dur / BAR)) + 1
 
     # ---- pad ----

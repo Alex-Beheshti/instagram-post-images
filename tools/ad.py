@@ -1,4 +1,30 @@
-import sys, math
+import sys, math, os, json
+import engine
+
+SPEC = json.load(open(os.environ["AD_SPEC"])) if os.environ.get("AD_SPEC") else {}
+THEMES = {
+    "violet": ((124, 58, 237), (236, 72, 153), (34, 211, 238)),
+    "ocean": ((59, 130, 246), (34, 211, 238), (20, 184, 166)),
+    "sunset": ((249, 115, 22), (236, 72, 153), (168, 85, 247)),
+    "emerald": ((16, 185, 129), (34, 211, 238), (59, 130, 246)),
+    "crimson": ((225, 29, 72), (236, 72, 153), (124, 58, 237)),
+    "gold": ((234, 179, 8), (249, 115, 22), (168, 85, 247)),
+}
+_th = THEMES.get(SPEC.get("theme", "violet"), THEMES["violet"])
+engine.VIOLET, engine.MAGENTA, engine.CYAN = _th
+
+def _light(c, k=0.55):
+    return tuple(int(v + (255 - v) * k) for v in c)
+
+T = {
+    "p_eye": "Every month…", "p_head": "Too Much for Your\nSubscriptions?", "p_meter": "Monthly spend", "p_adding": "Adding up…",
+    "s_eye": "Meet GamsGo", "s_head": "There's a Smarter\nWay to Subscribe.", "s_tag": "The subscription marketplace",
+    "sc_eye": "All in one place", "sc_head": "Your Favourite\nSubscriptions. For Less.",
+    "sv_eye": "Smart spending", "sv_head": "Enjoy More.\nSpend Less.", "sv_badge": "Keep more of your money",
+    "sv_note": "Same favourite services. A smarter way to pay.",
+    "c_head": "Start Saving on Your\nSubscriptions Today!", "c_disc": "Discover", "c_btn": "EXPLORE DEALS",
+}
+T.update(SPEC.get("texts", {}))
 from PIL import Image, ImageDraw, ImageFilter
 import numpy as np
 from engine import *
@@ -10,14 +36,19 @@ init_tints()
 BG = Background()
 
 # ---------- shared sprites ----------
+def fit_size(txt, fpath, size, maxw=960):
+    while size > 30 and max(font(fpath, size).getlength(l) for l in txt.split("\n")) > maxw:
+        size -= 2
+    return size
+
 def headline(txt, size=92):
-    return text_sprite(txt, F_XB, size, fill=WHITE, glow_col=(150, 120, 255), glow_r=18, line_gap=1.1)
+    size = fit_size(txt, F_XB, size)
+    return text_sprite(txt, F_XB, size, fill=WHITE, glow_col=_light(VIOLET, 0.35), glow_r=18, line_gap=1.1)
 
 def eyebrow(txt, col=CYAN):
     return text_sprite(txt.upper(), F_SEMI, 30, fill=col, tracking=7)
 
-WORDMARK = gradient_text_sprite("GamsGo", F_BLACK, 190, (196, 181, 253), (103, 232, 249), glow_r=22)
-WORDMARK_S = gradient_text_sprite("GamsGo", F_BLACK, 120, (196, 181, 253), (103, 232, 249), glow_r=16)
+WORDMARK = gradient_text_sprite("GamsGo", F_BLACK, 190, _light(VIOLET), _light(CYAN, 0.3), glow_r=22)
 
 def sweep_sprite():
     w, h = 520, int(H * 1.6)
@@ -40,14 +71,14 @@ def float_y(t, ph, amp=10, sp=1.1):
 class Problem:
     def __init__(self, services, dur, yt_focus=False):
         self.dur = dur
-        self.eye = eyebrow("Every month…", AMBER)
-        self.h = headline("Too Much for Your\nSubscriptions?", 96)
+        self.eye = eyebrow(T["p_eye"], AMBER)
+        self.h = headline(T["p_head"], 96)
         self.cards = []
         for i, s in enumerate(services):
             spr = self._bill(s, featured=(yt_focus and i == 0))
             self.cards.append(spr)
-        self.meter_lbl = text_sprite("Monthly spend", F_SEMI, 34, fill=MUTED)
-        self.adding = text_sprite("Adding up…", F_BOLD, 40, fill=(255, 140, 120))
+        self.meter_lbl = text_sprite(T["p_meter"], F_SEMI, 34, fill=MUTED)
+        self.adding = text_sprite(T["p_adding"], F_BOLD, 40, fill=(255, 140, 120))
         self.yt = yt_focus
 
     def _bill(self, name, featured=False):
@@ -123,9 +154,9 @@ class Solution:
 
     def __init__(self, dur, rows):
         self.dur = dur
-        self.eye = eyebrow("Meet GamsGo")
-        self.h = headline("There's a Smarter\nWay to Subscribe.", 92)
-        self.tag = text_sprite("The subscription marketplace", F_MED, 36, fill=MUTED)
+        self.eye = eyebrow(T["s_eye"])
+        self.h = headline(T["s_head"], 92)
+        self.tag = text_sprite(T["s_tag"], F_MED, 36, fill=MUTED)
         # marketplace UI panel
         pw, ph = 820, 640
         panel = glass_card(pw, ph, r=48, accent=VIOLET, glow_r=34, accent_strength=0.5, fill_a=185)
@@ -148,7 +179,7 @@ class Solution:
             btxt = "View deal"
             bf = font(F_SEMI, 28)
             bw = bf.getlength(btxt) + 48
-            rd.rounded_rectangle([rw - 30 - bw, 33, rw - 30, 87], radius=27, fill=(124, 58, 237, 255))
+            rd.rounded_rectangle([rw - 30 - bw, 33, rw - 30, 87], radius=27, fill=VIOLET + (255,))
             rd.text((rw - 30 - bw + 24, 42), btxt, font=bf, fill=WHITE)
             self.rows.append(Sprite(img))
 
@@ -174,28 +205,31 @@ class Showcase:
 
     def __init__(self, dur, featured, others, yt_spotlight=False):
         self.dur = dur
-        self.h = headline("Your Favourite\nSubscriptions. For Less.", 84)
-        self.eye = eyebrow("All in one place")
+        self.h = headline(T["sc_head"], 84)
+        self.eye = eyebrow(T["sc_eye"])
         self.spot = yt_spotlight
         if yt_spotlight:
             w, h = 900, 560
-            img = glass_card(w, h, r=56, accent=YT_RED, glow_r=46, accent_strength=0.75, fill_a=190)
+            sp = SPEC.get("spotlight", {})
+            sname = sp.get("name", "YouTube Premium")
+            acc = BRANDS.get(sname, YT_RED)
+            img = glass_card(w, h, r=56, accent=acc, glow_r=46, accent_strength=0.75, fill_a=190)
             pad = 138
             d = ImageDraw.Draw(img)
             cx, cy = pad + 120, pad + 120
-            draw_orb(img, cx, cy, 52, YT_RED)
-            d.text((cx + 90, cy - 62), "YouTube Premium", font=font(F_XB, 58), fill=WHITE)
-            d.text((cx + 92, cy + 12), "The one worth having", font=font(F_MED, 32), fill=(255, 190, 200))
-            feats = ["Ad-free videos", "Background play", "Downloads for offline", "YouTube Music Premium"]
+            draw_orb(img, cx, cy, 52, acc)
+            d.text((cx + 90, cy - 62), sname, font=font(F_XB, fit_size(sname, F_XB, 58, 600)), fill=WHITE)
+            d.text((cx + 92, cy + 12), sp.get("tagline", "The one worth having"), font=font(F_MED, 32), fill=_light(acc, 0.6))
+            feats = sp.get("features", ["Ad-free videos", "Background play", "Downloads for offline", "YouTube Music Premium"])[:4]
             for i, ft in enumerate(feats):
                 y = pad + 240 + i * 72
-                d.ellipse([pad + 70, y + 8, pad + 106, y + 44], fill=(255, 60, 90, 255))
+                d.ellipse([pad + 70, y + 8, pad + 106, y + 44], fill=acc + (255,))
                 d.line([pad + 79, y + 26, pad + 86, y + 34], fill=WHITE, width=5)
                 d.line([pad + 86, y + 34, pad + 98, y + 18], fill=WHITE, width=5)
-                d.text((pad + 132, y + 2), ft, font=font(F_SEMI, 38), fill=WHITE)
+                d.text((pad + 132, y + 2), ft, font=font(F_SEMI, fit_size(ft, F_SEMI, 38, 640)), fill=WHITE)
             self.feat = Sprite(img)
         else:
-            self.feat = service_chip(featured, w=880, h=190, big=True, sub="Ad-free · Background play · Offline")
+            self.feat = service_chip(featured, w=880, h=190, big=True, sub=SPEC.get("spotlight", {}).get("sub", "Ad-free · Background play · Offline"))
         self.chips = [service_chip(n, w=420, h=128) for n in others]
 
     def draw(self, c, t):
@@ -222,12 +256,12 @@ class Savings:
 
     def __init__(self, dur):
         self.dur = dur
-        self.eye = eyebrow("Smart spending", GREEN)
-        self.h = headline("Enjoy More.\nSpend Less.", 110)
+        self.eye = eyebrow(T["sv_eye"], GREEN)
+        self.h = headline(T["sv_head"], 110)
         self.l1 = text_sprite("Standard\npricing", F_SEMI, 36, fill=MUTED)
         self.l2 = text_sprite("With\nGamsGo", F_BOLD, 38, fill=WHITE)
-        self.badge = pill("Keep more of your money", F_BOLD, 40, (6, 30, 22), GREEN + (255,), glow_col=GREEN, glow_r=22)
-        self.note = text_sprite("Same favourite services. A smarter way to pay.", F_MED, 32, fill=MUTED)
+        self.badge = pill(T["sv_badge"], F_BOLD, fit_size(T["sv_badge"], F_BOLD, 40, 860), (6, 30, 22), GREEN + (255,), glow_col=GREEN, glow_r=22)
+        self.note = text_sprite(T["sv_note"], F_MED, fit_size(T["sv_note"], F_MED, 32), fill=MUTED)
 
     def _bar(self, h, c1, c2, glow_col, alpha=255):
         w = 230
@@ -256,7 +290,7 @@ class Savings:
             b = self._bar(h1, (120, 110, 150), (60, 55, 85), None, 210)
             c.alpha_composite(b, (W // 2 - 300 - 115, int(base - h1)))
         if h2 > 4:
-            b = self._bar(h2, (167, 139, 250), (34, 211, 238), True)
+            b = self._bar(h2, _light(VIOLET, 0.35), CYAN, True)
             c.alpha_composite(b, (W // 2 + 140 - 115 - 60, int(base - h2) - 60))
         place(c, self.l1, W / 2 - 300, base + 70, g1)
         place(c, self.l2, W / 2 + 140, base + 70, g2)
@@ -279,8 +313,8 @@ class CTA:
 
     def __init__(self, dur):
         self.dur = dur
-        self.h = headline("Start Saving on Your\nSubscriptions Today!", 84)
-        self.disc = text_sprite("Discover", F_SEMI, 44, fill=MUTED)
+        self.h = headline(T["c_head"], 84)
+        self.disc = text_sprite(T["c_disc"], F_SEMI, 44, fill=MUTED)
         self.url = pill(URL, F_SEMI, 34, WHITE, (255, 255, 255, 22), padx=36, pady=30,
                         outline=(255, 255, 255, 120), width=3)
         # gradient button
@@ -296,7 +330,7 @@ class CTA:
         btn.putalpha(m)
         bd = ImageDraw.Draw(btn)
         f = font(F_BLACK, 50)
-        txt = "EXPLORE DEALS"
+        txt = T["c_btn"]
         tw = sum(f.getlength(ch) + 5 for ch in txt) - 5
         x = (bw - tw) / 2 - 22
         for ch in txt:
@@ -389,10 +423,31 @@ def version_b():
     return S, 25.0
 
 
+def version_spec():
+    """Driven by SPEC: mode 'short' (15s, spotlight) or 'long' (25s, full showcase)."""
+    ps = SPEC.get("problem_services", ["YouTube Premium", "Netflix", "Spotify Premium", "Disney+"])
+    rows = SPEC.get("solution_rows", ["YouTube Premium", "Spotify Premium", "Canva Pro"])
+    sh = SPEC.get("showcase_services", ["Netflix", "Spotify Premium", "Disney+", "AI Tools"])
+    feat = SPEC.get("spotlight", {}).get("name", "YouTube Premium")
+    if SPEC.get("mode", "short") == "short":
+        S = [(0.0, 3.3, Problem(ps[:4], 3.3, yt_focus=True)),
+             (3.3, 6.3, Solution(3.0, rows[:3])),
+             (6.3, 9.6, Showcase(3.3, feat, sh[:4], yt_spotlight=True)),
+             (9.6, 12.0, Savings(2.4)),
+             (12.0, 15.0, CTA(3.0))]
+        return S, 15.0
+    S = [(0.0, 4.6, Problem(ps[:5], 4.6)),
+         (4.6, 8.6, Solution(4.0, rows[:3])),
+         (8.6, 14.2, Showcase(5.6, feat, sh[:8])),
+         (14.2, 18.6, Savings(4.4)),
+         (18.6, 25.0, CTA(6.4))]
+    return S, 25.0
+
+
 if __name__ == "__main__":
     which = sys.argv[1]
     out = sys.argv[2]
-    S, d = version_a() if which == "a" else version_b()
+    S, d = {"a": version_a, "b": version_b}.get(which, version_spec)()
     if len(sys.argv) > 3:
         for tt in [float(x) for x in sys.argv[3].split(",")]:
             frame(S, tt).convert("RGB").save(f"{out}_{tt:05.2f}.jpg", quality=85)
