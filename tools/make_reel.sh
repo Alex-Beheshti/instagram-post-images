@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Usage: make_reel.sh SPEC.json CAPTION.txt NAME [--publish]
+# SPEC "kind": "ad" (default, ad.py) or "seraphina" (story episode via seraphina.py, needs "stills_dir")
 # Renders an animated GamsGo ad from SPEC, adds original music, uploads it to this repo,
 # prepares an Instagram Reel and (with --publish) publishes it. Prints the permalink.
 set -euo pipefail
@@ -12,7 +13,15 @@ SEED=$(python3 -c "import json;print(json.load(open('$SPEC')).get('seed',7))")
 MODE=$(python3 -c "import json;print(json.load(open('$SPEC')).get('mode','short'))")
 DUR=15; [ "$MODE" = "long" ] && DUR=25
 cd "$TOOLS"
-AD_SPEC="$SPEC" python3 ad.py spec "$WORK/silent.mp4" >/dev/null
+KIND=$(python3 -c "import json;print(json.load(open('$SPEC')).get('kind','ad'))")
+if [ "$KIND" = "seraphina" ]; then
+  # Story episode: stills_dir (relative to repo) holds s1.png..s3.png; always 15s
+  SD=$(python3 -c "import json;print(json.load(open('$SPEC'))['stills_dir'])")
+  DUR=15
+  SAKURA_DIR="$REPO/$SD" AD_SPEC="$SPEC" python3 seraphina.py "$WORK/silent.mp4" >/dev/null
+else
+  AD_SPEC="$SPEC" python3 ad.py spec "$WORK/silent.mp4" >/dev/null
+fi
 python3 music.py "$WORK/music.wav" "$DUR" "$SEED"
 mkdir -p "$REPO/videos"
 OUT="$REPO/videos/$NAME.mp4"
